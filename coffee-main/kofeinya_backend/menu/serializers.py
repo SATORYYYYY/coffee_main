@@ -217,6 +217,8 @@ class OrderListSerializer(serializers.ModelSerializer):
             "customer_email",
             "notes",
             "payment_method",
+            "discount_percent",
+            "discount_amount",
             "items",
         )
 
@@ -236,6 +238,8 @@ class OrderCreateSerializer(serializers.Serializer):
     customer_email = serializers.EmailField(required=False, allow_blank=True, default="")
     notes = serializers.CharField(required=False, allow_blank=True, default="")
     payment_method = serializers.ChoiceField(choices=Order.PaymentMethod.choices, default=Order.PaymentMethod.CASH)
+    discount_percent = serializers.DecimalField(max_digits=5, decimal_places=2, required=False, default=Decimal("0"))
+    discount_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
 
     def validate_items(self, value):
         if not value:
@@ -246,9 +250,7 @@ class OrderCreateSerializer(serializers.Serializer):
         order_type = attrs.get("order_type", Order.OrderType.DELIVERY)
         delivery_address = (attrs.get("delivery_address") or "").strip()
         payment_method = attrs.get("payment_method")
-
-        if payment_method != Order.PaymentMethod.CASH:
-            raise serializers.ValidationError({"payment_method": "Пока доступна только оплата наличными."})
+        discount_percent = attrs.get("discount_percent", Decimal("0"))
 
         if order_type == Order.OrderType.DELIVERY and not delivery_address:
             raise serializers.ValidationError({"delivery_address": "Укажите адрес доставки."})
@@ -256,14 +258,17 @@ class OrderCreateSerializer(serializers.Serializer):
         if order_type == Order.OrderType.IN_HOUSE:
             attrs["delivery_address"] = "В заведении"
             attrs["delivery_fee"] = Decimal("0")
-        else:
-            attrs["delivery_address"] = delivery_address
+
+        if discount_percent < Decimal("0") or discount_percent > Decimal("100"):
+            raise serializers.ValidationError({"discount_percent": "Скидка должна быть от 0 до 100%."})
+
         return attrs
 
     @transaction.atomic
     def create(self, validated_data):
         request = self.context["request"]
         items_data = validated_data.pop("items")
+        discount_percent = validated_data.pop("discount_percent", Decimal("0"))
         user = request.user if request.user.is_authenticated else None
 
         lines_total = Decimal("0")
@@ -281,12 +286,30 @@ class OrderCreateSerializer(serializers.Serializer):
                 raise serializers.ValidationError(
                     {"items": f"Товар «{product.name_with_weight}» сейчас недоступен."}
                 )
-            line_total = product.price * qty
+            # Проверяем блюдо дня - используем sale_price если есть
+            try:
+                dotd = DishOfTheDay.objects.filter(
+                    product=product, is_active=True
+                ).first()
+                if dotd and dotd.sale_price is not None:
+                    unit_price = dotd.sale_price
+                else:
+                    unit_price = product.price
+            except Exception:
+                unit_price = product.price
+
+            line_total = unit_price * qty
             lines_total += line_total
-            line_objects.append((product, qty, product.price))
+            line_objects.append((product, qty, unit_price))
 
         delivery_fee = validated_data.get("delivery_fee") or Decimal("0")
-        total = lines_total + delivery_fee
+        total_before_discount = lines_total + delivery_fee
+
+        # Рассчитываем скидку
+        discount_amount = Decimal("0")
+        if discount_percent > Decimal("0"):
+            discount_amount = (total_before_discount * discount_percent / Decimal("100")).quantize(Decimal("0.01"))
+        total = total_before_discount - discount_amount
 
         order = Order.objects.create(
             user=user,
@@ -299,6 +322,8 @@ class OrderCreateSerializer(serializers.Serializer):
             customer_email=validated_data.get("customer_email") or "",
             notes=validated_data.get("notes") or "",
             payment_method=validated_data["payment_method"],
+            discount_percent=discount_percent,
+            discount_amount=discount_amount,
         )
         for product, qty, unit_price in line_objects:
             OrderItem.objects.create(

@@ -194,6 +194,21 @@ class Order(models.Model):
 
     class PaymentMethod(models.TextChoices):
         CASH = "cash", "Наличные"
+        CARD = "card", "Карта"
+        QR = "qr", "QR-код"
+
+    discount_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=0,
+        verbose_name="Скидка %",
+    )
+    discount_amount = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=0,
+        verbose_name="Сумма скидки",
+    )
 
     user = models.ForeignKey(
         User,

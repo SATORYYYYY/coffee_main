@@ -686,7 +686,7 @@ def broadcast_detail(request, broadcast_id):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def broadcast_send(request, broadcast_id):
-    """Отправка рассылки в Telegram"""
+    """Отправка рассылки в Telegram всем пользователям бота (даже без регистрации на сайте)"""
     if not request.user.is_staff:
         return Response({"detail": "Доступ запрещен"}, status=status.HTTP_403_FORBIDDEN)
 
@@ -698,29 +698,62 @@ def broadcast_send(request, broadcast_id):
     if broadcast.is_sent:
         return Response({"detail": "Рассылка уже отправлена"}, status=status.HTTP_400_BAD_REQUEST)
 
-    # Получаем всех пользователей с telegram_chat_id
-    profiles = UserProfile.objects.exclude(telegram_chat_id__isnull=True)
-
-    if not profiles.exists():
-        return Response({"detail": "Нет пользователей с привязанным Telegram"}, status=status.HTTP_400_BAD_REQUEST)
-
     # Формируем сообщение
     message_text = format_broadcast_message(broadcast)
 
-    # Отправляем через Telegram Bot Service
-    sent_count = 0
-    failed_count = 0
+    # Отправляем через Telegram Bot Service всем пользователям бота
+    url = f"{TELEGRAM_BOT_API_URL}/api/broadcast-to-all"
+    headers = {'Authorization': f'Bearer {TELEGRAM_BOT_API_SECRET}'}
 
-    for profile in profiles:
-        result = send_broadcast_message(
-            profile.telegram_chat_id,
-            message_text,
-            broadcast.image.path if broadcast.image else None
-        )
-        if result['success']:
-            sent_count += 1
+    try:
+        payload = {
+            'text': message_text,
+            'parse_mode': 'HTML'
+        }
+        # Если есть изображение, добавляем его URL
+        if broadcast.image:
+            payload['image_url'] = request.build_absolute_uri(broadcast.image.url)
+        
+        response = requests.post(url, json=payload, headers=headers, timeout=120)
+        
+        if response.status_code == 200:
+            data = response.json()
+            sent_count = data.get('sent_count', 0)
+            failed_count = data.get('failed_count', 0)
+            total = data.get('total', 0)
         else:
-            failed_count += 1
+            # Fallback: отправляем только зарегистрированным пользователям
+            profiles = UserProfile.objects.exclude(telegram_chat_id__isnull=True)
+            sent_count = 0
+            failed_count = 0
+            for profile in profiles:
+                result = send_broadcast_message(
+                    profile.telegram_chat_id,
+                    message_text,
+                    broadcast.image.path if broadcast.image else None
+                )
+                if result['success']:
+                    sent_count += 1
+                else:
+                    failed_count += 1
+            total = profiles.count()
+    except Exception as e:
+        logger.error(f"Error broadcasting to all: {e}")
+        # Fallback: отправляем только зарегистрированным пользователям
+        profiles = UserProfile.objects.exclude(telegram_chat_id__isnull=True)
+        sent_count = 0
+        failed_count = 0
+        for profile in profiles:
+            result = send_broadcast_message(
+                profile.telegram_chat_id,
+                message_text,
+                broadcast.image.path if broadcast.image else None
+            )
+            if result['success']:
+                sent_count += 1
+            else:
+                failed_count += 1
+        total = profiles.count()
 
     # Обновляем статус рассылки
     broadcast.is_sent = True
@@ -732,7 +765,7 @@ def broadcast_send(request, broadcast_id):
         'success': True,
         'sent_count': sent_count,
         'failed_count': failed_count,
-        'total': profiles.count(),
+        'total': total,
     })
 
 
@@ -778,7 +811,7 @@ def send_broadcast_message(chat_id: int, text: str, image_path: str = None) -> d
                 'text': text,
                 'parse_mode': 'HTML'
             }
-            response = requests.post(url, json=payload, headers=headers, timeout=10)
+            response = requests.post(url, json=payload, headers=headers, timeout=30)
 
         return {'success': response.status_code == 200}
     except Exception as e:

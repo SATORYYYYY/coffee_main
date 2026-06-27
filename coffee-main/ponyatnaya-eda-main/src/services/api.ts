@@ -339,7 +339,8 @@ export interface CreateOrderPayload {
   customer_phone: string;
   customer_email?: string;
   notes?: string;
-  payment_method: 'cash';
+  payment_method: 'cash' | 'card' | 'qr';
+  discount_percent?: number;
 }
 
 export interface AdminProductPayload {
@@ -823,6 +824,39 @@ export const apiService = {
     try {
       const { data } = await api.delete(`/admin/broadcasts/${broadcastId}/delete/`);
       return data;
+    } catch (e) {
+      throw new Error(formatApiError(e));
+    }
+  },
+
+  // ==================== Заказы на месте и активность ====================
+
+  /** Проверяет новые заказы (для уведомлений) */
+  checkNewOrders: async (since?: string): Promise<{ count: number }> => {
+    const { data } = await api.get<{ count: number }>('/orders/new_orders/', {
+      params: since ? { since } : {},
+    });
+    return data;
+  },
+
+  /** Статистика активности заказов */
+  getOrdersActivity: async (): Promise<{
+    orders_today: number;
+    active_orders: number;
+    new_orders: number;
+    orders_this_hour: number;
+    today_revenue: string;
+    status_counts: Record<string, number>;
+  }> => {
+    const { data } = await api.get('/admin/orders-activity/');
+    return data;
+  },
+
+  /** Создание заказа на месте (через админку) */
+  createOnSiteOrder: async (payload: CreateOrderPayload): Promise<OrderRecord> => {
+    try {
+      const { data } = await api.post<Omit<OrderRecord, 'id'> & { id: string | number }>('/orders/', payload);
+      return mapOrder(data);
     } catch (e) {
       throw new Error(formatApiError(e));
     }

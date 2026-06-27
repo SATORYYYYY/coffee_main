@@ -4,7 +4,7 @@ from rest_framework.decorators import action, api_view, permission_classes
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 from urllib import request as urllib_request
 import urllib.request
@@ -159,6 +159,59 @@ class OrderViewSet(
         order.save(update_fields=["status"])
         out = OrderListSerializer(order, context={"request": request})
         return Response(out.data, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=["get"])
+    def new_orders(self, request):
+        """Количество новых заказов с момента последней проверки (для уведомлений)"""
+        if not request.user.is_staff:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        since = request.query_params.get("since", "")
+        if since:
+            from django.utils.dateparse import parse_datetime
+            dt = parse_datetime(since)
+            if dt:
+                count = Order.objects.filter(status=Order.Status.NEW, created_at__gt=dt).count()
+                return Response({"count": count})
+        count = Order.objects.filter(status=Order.Status.NEW).count()
+        return Response({"count": count})
+
+
+@api_view(["GET"])
+@permission_classes([permissions.IsAuthenticated])
+def orders_activity(request):
+    """Статистика активности заказов для админки"""
+    if not request.user.is_staff:
+        return Response(status=status.HTTP_403_FORBIDDEN)
+
+    now = timezone.now()
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    orders_today = Order.objects.filter(created_at__gte=today_start).count()
+    active_orders = Order.objects.exclude(
+        status__in=[Order.Status.COMPLETED, Order.Status.CANCELLED]
+    ).count()
+    new_orders = Order.objects.filter(status=Order.Status.NEW).count()
+    orders_this_hour = Order.objects.filter(created_at__gte=now - timedelta(hours=1)).count()
+
+    status_counts = {}
+    for s in Order.Status:
+        status_counts[s.value] = Order.objects.filter(status=s.value).count()
+
+    today_revenue = sum(
+        o.total_price for o in Order.objects.filter(
+            created_at__gte=today_start,
+            status__in=[Order.Status.COMPLETED, Order.Status.CONFIRMED, Order.Status.PREPARING, Order.Status.DELIVERING]
+        )
+    )
+
+    return Response({
+        "orders_today": orders_today,
+        "active_orders": active_orders,
+        "new_orders": new_orders,
+        "orders_this_hour": orders_this_hour,
+        "today_revenue": str(today_revenue),
+        "status_counts": status_counts,
+    })
 
 
 @api_view(["GET"])

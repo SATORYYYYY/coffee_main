@@ -10,6 +10,7 @@ from menu.views import (
     dadata_address_suggest,
     dish_of_the_day,
     OrderViewSet,
+    orders_activity,
     ProductViewSet,
     PromotionViewSet,
     SubcategoryViewSet,
@@ -31,6 +32,7 @@ urlpatterns = [
     path("api/dish-of-the-day/", dish_of_the_day),
     path("api/admin/dish-of-the-day/", admin_dish_of_the_day),
     path("api/yandex-reviews/", yandex_reviews),
+    path("api/admin/orders-activity/", orders_activity, name="orders_activity"),
 ]
 
 if settings.DEBUG:
