@@ -6,6 +6,7 @@ import { CartProvider } from './contexts/CartContext';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { AdminPanel } from './components/AdminPanel';
+import { AdminOrderNotifier } from './components/AdminOrderNotifier';
 import HomePage from './pages/HomePage';
 import CatalogPage from './pages/CatalogPage';
 import ProductDetailPage from './pages/ProductDetailPage';
@@ -71,6 +72,7 @@ function AppContent() {
         </AnimatePresence>
       </main>
       <Footer />
+      <AdminOrderNotifier />
       <AdminPanel isOpen={showAdminPanel} onClose={() => setShowAdminPanel(false)} />
     </div>
   );

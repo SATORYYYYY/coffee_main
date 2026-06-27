@@ -12,7 +12,7 @@ import ssl
 
 from django.utils import timezone
 
-from .models import Category, DishOfTheDay, Order, Product, Promotion, Subcategory
+from .models import Category, DishOfTheDay, Order, Product, Promotion, Review, Subcategory
 from .permissions import IsStaffUser, ReadOnlyOrStaff
 from .serializers import (
     CategorySerializer,
@@ -22,6 +22,7 @@ from .serializers import (
     OrderStatusUpdateSerializer,
     ProductSerializer,
     PromotionSerializer,
+    ReviewSerializer,
     SubcategorySerializer,
 )
 
@@ -79,6 +80,43 @@ class ProductViewSet(SlugLookupMixin, viewsets.ModelViewSet):
         if self.request.query_params.get("available") == "1":
             qs = qs.filter(is_available=True)
         return qs
+
+
+class ReviewViewSet(viewsets.ModelViewSet):
+    """Кастомные отзывы.
+
+    - Список/чтение: всем видны только опубликованные; сотрудник видит все.
+    - Создание: доступно всем (отзыв уходит на модерацию, кроме отзывов сотрудника).
+    - Изменение/удаление/публикация: только сотрудник.
+    """
+
+    serializer_class = ReviewSerializer
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve", "create"):
+            return [permissions.AllowAny()]
+        return [IsStaffUser()]
+
+    def get_queryset(self):
+        qs = Review.objects.all()
+        user = self.request.user
+        if not (user and user.is_authenticated and user.is_staff):
+            qs = qs.filter(is_published=True)
+        rating = self.request.query_params.get("rating")
+        if rating:
+            try:
+                qs = qs.filter(rating=int(rating))
+            except (TypeError, ValueError):
+                pass
+        if self.request.query_params.get("five_star") == "1":
+            qs = qs.filter(rating=5)
+        return qs
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        is_staff = bool(user and user.is_authenticated and user.is_staff)
+        # Сотрудник публикует сразу; отзывы посетителей — на модерацию.
+        serializer.save(is_published=is_staff)
 
 
 class OrderViewSet(

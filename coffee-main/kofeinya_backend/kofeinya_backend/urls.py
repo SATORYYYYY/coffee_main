@@ -13,6 +13,7 @@ from menu.views import (
     orders_activity,
     ProductViewSet,
     PromotionViewSet,
+    ReviewViewSet,
     SubcategoryViewSet,
     yandex_reviews,
 )
@@ -23,6 +24,7 @@ router.register(r"categories", CategoryViewSet, basename="category")
 router.register(r"subcategories", SubcategoryViewSet, basename="subcategory")
 router.register(r"products", ProductViewSet, basename="product")
 router.register(r"orders", OrderViewSet, basename="order")
+router.register(r"reviews", ReviewViewSet, basename="review")
 
 urlpatterns = [
     path("admin/", admin.site.urls),

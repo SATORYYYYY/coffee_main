@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Category, Order, OrderItem, Product, Promotion, Subcategory
+from .models import Category, Order, OrderItem, Product, Promotion, Review, Subcategory
 
 
 class OrderItemInline(admin.TabularInline):
@@ -39,6 +39,23 @@ class ProductAdmin(admin.ModelAdmin):
     raw_id_fields = ("promotion",)
     prepopulated_fields = {"slug": ("name_with_weight",)}
     autocomplete_fields = ("category", "subcategory")
+
+
+@admin.register(Review)
+class ReviewAdmin(admin.ModelAdmin):
+    list_display = ("author", "rating", "is_published", "created_at")
+    list_filter = ("is_published", "rating", "created_at")
+    search_fields = ("author", "text")
+    list_editable = ("is_published",)
+    actions = ("publish", "unpublish")
+
+    @admin.action(description="Опубликовать выбранные отзывы")
+    def publish(self, request, queryset):
+        queryset.update(is_published=True)
+
+    @admin.action(description="Снять с публикации выбранные отзывы")
+    def unpublish(self, request, queryset):
+        queryset.update(is_published=False)
 
 
 @admin.register(Order)

@@ -285,6 +285,43 @@ class OrderItem(models.Model):
         return f"{self.product} × {self.quantity}"
 
 
+class Review(models.Model):
+    """Отзыв о заведении. Может создаваться админом или оставляться посетителем.
+
+    Отзывы от посетителей по умолчанию не опубликованы и проходят модерацию.
+    Отзывы, созданные сотрудником, публикуются сразу.
+    """
+
+    author = models.CharField(max_length=255, verbose_name="Имя автора")
+    rating = models.PositiveSmallIntegerField(
+        default=5,
+        verbose_name="Оценка",
+        choices=[(i, str(i)) for i in range(1, 6)],
+    )
+    text = models.TextField(verbose_name="Текст отзыва")
+    avatar = models.ImageField(
+        upload_to="reviews/",
+        verbose_name="Аватар",
+        null=True,
+        blank=True,
+    )
+    is_published = models.BooleanField(default=False, verbose_name="Опубликован", db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Дата создания")
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Отзыв"
+        verbose_name_plural = "Отзывы"
+
+    def __str__(self) -> str:
+        return f"{self.author} — {self.rating}★"
+
+    def clean(self):
+        super().clean()
+        if self.rating < 1 or self.rating > 5:
+            raise ValidationError({"rating": "Оценка должна быть от 1 до 5."})
+
+
 class DishOfTheDay(models.Model):
     """Блюдо дня - специальное предложение на определенный период."""
 

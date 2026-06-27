@@ -1,32 +1,38 @@
-import hashlib
-import hmac
+import json
 import logging
 import re
-import time
 import secrets
-import requests
 from datetime import timedelta
 
+import requests
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.auth import authenticate
+from django.contrib.auth.tokens import default_token_generator
 from django.utils import timezone
+from django.utils.encoding import force_str
+from django.utils.http import urlsafe_base64_decode
 from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from .models import UserProfile
-from .phone_auth import send_verification_code
-from .serializers import UserPublicSerializer
+from . import telegram_utils
+from .models import PendingTelegramRegistration, TelegramBotUser, UserProfile
+from .serializers import (
+    PasswordChangeSerializer,
+    ProfileUpdateSerializer,
+    UserPublicSerializer,
+    VerifyEmailSerializer,
+)
 from .throttling import AuthEndpointThrottle
 
 logger = logging.getLogger(__name__)
 
-# Telegram Bot Service API
-TELEGRAM_BOT_API_URL = getattr(settings, 'TELEGRAM_BOT_SERVICE_URL', 'http://localhost:5000')
-TELEGRAM_BOT_API_SECRET = getattr(settings, 'TELEGRAM_BOT_API_SECRET', 'your-secret-key-here')
+# Внешний Telegram Bot Service (опционально). Пусто = используем прямой Bot API.
+TELEGRAM_BOT_API_URL = getattr(settings, 'TELEGRAM_BOT_SERVICE_URL', '') or ''
+TELEGRAM_BOT_API_SECRET = getattr(settings, 'TELEGRAM_BOT_API_SECRET', '') or ''
 
 
 def normalize_phone(phone: str) -> str:
@@ -177,18 +183,68 @@ def me(request):
 @api_view(["PATCH"])
 @permission_classes([IsAuthenticated])
 def update_profile(request):
-    """Обновление профиля (имя)"""
-    first_name = request.data.get('first_name', '').strip()
-    if first_name:
-        request.user.first_name = first_name
-        request.user.save()
+    """Обновление профиля (имя и телефон)"""
+    serializer = ProfileUpdateSerializer(request.user, data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
     return Response(UserPublicSerializer(request.user).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([AuthEndpointThrottle])
+def change_password(request):
+    """Смена пароля авторизованным пользователем."""
+    serializer = PasswordChangeSerializer(data=request.data, context={"request": request})
+    serializer.is_valid(raise_exception=True)
+    user = request.user
+    if not user.check_password(serializer.validated_data["old_password"]):
+        return Response(
+            {"detail": "Текущий пароль указан неверно."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    user.set_password(serializer.validated_data["new_password"])
+    user.save(update_fields=["password"])
+    # Инвалидируем старые токены, чтобы старые сессии разлогинились.
+    Token.objects.filter(user=user).delete()
+    return Response({"success": True})
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([AuthEndpointThrottle])
+def verify_email(request):
+    """Подтверждение email по ссылке из письма (uid + token)."""
+    serializer = VerifyEmailSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    uidb64 = serializer.validated_data["uid"]
+    token = serializer.validated_data["token"]
+    try:
+        uid = force_str(urlsafe_base64_decode(uidb64))
+        user = User.objects.get(pk=uid)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        return Response({"detail": "Неверная ссылка подтверждения."}, status=status.HTTP_400_BAD_REQUEST)
+
+    if user.is_active:
+        return Response({"already_verified": True})
+
+    if not default_token_generator.check_token(user, token):
+        return Response({"detail": "Срок действия ссылки истёк."}, status=status.HTTP_400_BAD_REQUEST)
+
+    user.is_active = True
+    user.save(update_fields=["is_active"])
+    return Response({"already_verified": False})
 
 
 # ==================== Telegram Регистрация ====================
 
+REGISTRATION_TTL_SECONDS = 600  # 10 минут на подтверждение в боте
+
+
 def telegram_bot_api_request(endpoint: str, method: str = 'GET', data: dict = None) -> dict:
-    """Вспомогательная функция для запросов к Telegram Bot Service"""
+    """Запрос к внешнему Telegram Bot Service (опционально, если он настроен)."""
+    if not TELEGRAM_BOT_API_URL or not TELEGRAM_BOT_API_SECRET:
+        return {'success': False, 'error': 'Bot service not configured', 'connection_error': True}
     url = f"{TELEGRAM_BOT_API_URL}/api/{endpoint}"
     headers = {'Authorization': f'Bearer {TELEGRAM_BOT_API_SECRET}'}
 
@@ -210,74 +266,98 @@ def telegram_bot_api_request(endpoint: str, method: str = 'GET', data: dict = No
         return {'success': False, 'error': str(e)}
 
 
+def _bot_deeplink(token: str) -> str:
+    username = getattr(settings, "TELEGRAM_BOT_USERNAME", "") or ""
+    if username:
+        return f"https://t.me/{username.lstrip('@')}?start={token}"
+    return ""
+
+
+def _upsert_bot_user(chat: dict) -> None:
+    """Сохраняет/обновляет любого, кто взаимодействовал с ботом."""
+    chat_id = chat.get("id")
+    if chat_id is None:
+        return
+    TelegramBotUser.objects.update_or_create(
+        chat_id=chat_id,
+        defaults={
+            "username": chat.get("username") or "",
+            "first_name": chat.get("first_name") or "",
+            "last_name": chat.get("last_name") or "",
+            "is_active": True,
+        },
+    )
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @throttle_classes([AuthEndpointThrottle])
 def telegram_initiate_registration(request):
     """
     Инициирует регистрацию через Telegram.
-    Возвращает ссылку для открытия бота.
+    Создаёт токен и возвращает диплинк на бота.
     """
     phone = request.data.get('phone', '').strip()
-    
+
     if not phone:
         return Response(
             {"detail": "Укажите номер телефона."},
             status=status.HTTP_400_BAD_REQUEST
         )
-    
+
     phone = normalize_phone(phone)
-    
-    # Проверяем, не занят ли номер
+
     if User.objects.filter(username=phone).exists():
         return Response(
             {"detail": "Пользователь с таким номером уже зарегистрирован."},
             status=status.HTTP_400_BAD_REQUEST
         )
-    
-    # Запрашиваем ссылку у Telegram Bot Service
-    result = telegram_bot_api_request('initiate-registration', 'POST', {'phone': phone})
-    
-    if not result['success']:
-        if result.get('status') == 409:
-            return Response(
-                {"detail": "Этот номер уже привязан к Telegram."},
-                status=status.HTTP_409_CONFLICT
-            )
+
+    token = secrets.token_urlsafe(24)
+    PendingTelegramRegistration.objects.create(
+        token=token,
+        phone=phone,
+        status=PendingTelegramRegistration.STATUS_PENDING,
+        expires_at=timezone.now() + timedelta(seconds=REGISTRATION_TTL_SECONDS),
+    )
+
+    link = _bot_deeplink(token)
+    if not link:
+        logger.error("TELEGRAM_BOT_USERNAME не задан — не могу сформировать диплинк")
         return Response(
-            {"detail": "Ошибка при инициализации регистрации."},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            {"detail": "Регистрация через Telegram временно недоступна."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE
         )
-    
-    data = result['data']
+
     return Response({
-        'telegram_link': data['telegram_link'],
-        'token': data['token'],
-        'expires_in': data['expires_in']
+        'telegram_link': link,
+        'token': token,
+        'expires_in': REGISTRATION_TTL_SECONDS,
     })
 
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def telegram_check_registration(request, token):
-    """
-    Проверяет статус регистрации по токену.
-    """
-    result = telegram_bot_api_request(f'check-registration/{token}', 'GET')
-    
-    if not result['success']:
-        if result.get('status') == 404:
-            return Response(
-                {"detail": "Токен не найден или истёк.", "status": "expired"},
-                status=status.HTTP_404_NOT_FOUND
-            )
+    """Проверяет статус регистрации по токену (из локальной БД)."""
+    try:
+        reg = PendingTelegramRegistration.objects.get(token=token)
+    except PendingTelegramRegistration.DoesNotExist:
         return Response(
-            {"detail": "Ошибка при проверке статуса."},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            {"detail": "Токен не найден или истёк.", "status": "expired"},
+            status=status.HTTP_404_NOT_FOUND
         )
-    
-    data = result['data']
-    return Response(data)
+
+    if reg.status != PendingTelegramRegistration.STATUS_COMPLETED and reg.is_expired():
+        reg.status = PendingTelegramRegistration.STATUS_EXPIRED
+        reg.save(update_fields=["status"])
+
+    return Response({
+        'status': reg.status,
+        'phone': reg.phone,
+        'chat_id': reg.chat_id,
+        'first_name': reg.first_name,
+    })
 
 
 @api_view(["POST"])
@@ -291,54 +371,49 @@ def telegram_complete_registration(request):
     token = request.data.get('token', '').strip()
     password = request.data.get('password', '')
     password_confirm = request.data.get('password_confirm', '')
-    
+
     if not token:
         return Response(
             {"detail": "Токен обязателен."},
             status=status.HTTP_400_BAD_REQUEST
         )
-    
-    # Проверяем статус регистрации
-    result = telegram_bot_api_request(f'check-registration/{token}', 'GET')
-    
-    if not result['success']:
+
+    try:
+        reg = PendingTelegramRegistration.objects.get(token=token)
+    except PendingTelegramRegistration.DoesNotExist:
         return Response(
             {"detail": "Токен не найден или истёк."},
             status=status.HTTP_400_BAD_REQUEST
         )
-    
-    reg_data = result['data']
-    if reg_data.get('status') != 'completed':
+
+    if reg.status != PendingTelegramRegistration.STATUS_COMPLETED:
         return Response(
             {"detail": "Регистрация не завершена. Подтвердите номер в Telegram."},
             status=status.HTTP_400_BAD_REQUEST
         )
-    
-    phone = reg_data['phone']
-    first_name = reg_data.get('first_name', '')
-    chat_id = reg_data.get('chat_id')
-    
-    # Проверяем пароль
+
+    phone = reg.phone
+    first_name = reg.first_name
+    chat_id = reg.chat_id
+
     if len(password) < 8:
         return Response(
             {"detail": "Пароль должен быть не менее 8 символов."},
             status=status.HTTP_400_BAD_REQUEST
         )
-    
+
     if password != password_confirm:
         return Response(
             {"detail": "Пароли не совпадают."},
             status=status.HTTP_400_BAD_REQUEST
         )
-    
-    # Проверяем ещё раз, что номер не занят
+
     if User.objects.filter(username=phone).exists():
         return Response(
             {"detail": "Пользователь с таким номером уже зарегистрирован."},
             status=status.HTTP_400_BAD_REQUEST
         )
-    
-    # Создаём пользователя
+
     user = User.objects.create_user(
         username=phone,
         email='',
@@ -346,21 +421,137 @@ def telegram_complete_registration(request):
         first_name=first_name or 'Пользователь',
         is_active=True
     )
-    
-    # Создаём/обновляем профиль
+
     profile, _ = UserProfile.objects.get_or_create(user=user)
     profile.phone = phone
     profile.is_phone_verified = True
     profile.telegram_chat_id = chat_id
     profile.save()
-    
-    # Создаём токен
+
+    # Токен регистрации больше не нужен.
+    reg.delete()
+
     auth_token, _ = Token.objects.get_or_create(user=user)
-    
+
     return Response({
         'token': auth_token.key,
         'user': UserPublicSerializer(user).data
     })
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def telegram_webhook(request, secret):
+    """Приём апдейтов от Telegram (webhook).
+
+    - Сохраняет любого, кто написал боту / нажал /start (для рассылок без регистрации).
+    - Обрабатывает диплинк /start <token> и шаринг контакта для привязки номера.
+    """
+    expected = getattr(settings, "TELEGRAM_WEBHOOK_SECRET", "") or ""
+    header_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    if expected and not (secrets.compare_digest(secret, expected) or secrets.compare_digest(header_secret, expected)):
+        return Response(status=status.HTTP_403_FORBIDDEN)
+
+    update = request.data if isinstance(request.data, dict) else {}
+
+    message = update.get("message") or update.get("edited_message") or {}
+    my_chat_member = update.get("my_chat_member") or {}
+    callback = update.get("callback_query") or {}
+
+    chat = message.get("chat") or {}
+    from_user = message.get("from") or callback.get("from") or {}
+
+    # 1) Фиксируем любого, кто взаимодействовал с ботом.
+    if chat.get("id") is not None:
+        _upsert_bot_user(chat)
+    elif from_user.get("id") is not None:
+        _upsert_bot_user(from_user)
+    elif my_chat_member.get("chat"):
+        _upsert_bot_user(my_chat_member.get("chat"))
+
+    chat_id = chat.get("id")
+    text = (message.get("text") or "").strip()
+    contact = message.get("contact") or {}
+
+    # 2) Диплинк /start <token>: привязываем chat к ожидающей регистрации.
+    if chat_id is not None and text.startswith("/start"):
+        parts = text.split(maxsplit=1)
+        payload = parts[1].strip() if len(parts) > 1 else ""
+        if payload:
+            reg = PendingTelegramRegistration.objects.filter(
+                token=payload,
+                status=PendingTelegramRegistration.STATUS_PENDING,
+            ).first()
+            if reg and not reg.is_expired():
+                reg.chat_id = chat_id
+                reg.first_name = from_user.get("first_name") or reg.first_name
+                reg.save(update_fields=["chat_id", "first_name"])
+                _request_contact(chat_id)
+                return Response({"ok": True})
+        _send_welcome(chat_id)
+        return Response({"ok": True})
+
+    # 3) Пользователь поделился контактом → подтверждаем номер.
+    if chat_id is not None and contact:
+        shared_phone = normalize_phone(contact.get("phone_number", ""))
+        reg = PendingTelegramRegistration.objects.filter(
+            chat_id=chat_id,
+            status=PendingTelegramRegistration.STATUS_PENDING,
+        ).order_by("-created_at").first()
+        if reg and not reg.is_expired():
+            if normalize_phone(reg.phone) == shared_phone:
+                reg.status = PendingTelegramRegistration.STATUS_COMPLETED
+                reg.first_name = contact.get("first_name") or reg.first_name
+                reg.save(update_fields=["status", "first_name"])
+                # Привязываем chat_id к существующему пользователю, если он есть.
+                user = User.objects.filter(username=reg.phone).first()
+                if user:
+                    profile, _ = UserProfile.objects.get_or_create(user=user)
+                    profile.telegram_chat_id = chat_id
+                    profile.save(update_fields=["telegram_chat_id"])
+                telegram_utils.send_message(
+                    chat_id,
+                    "✅ Номер подтверждён! Вернитесь на сайт и завершите регистрацию.",
+                )
+            else:
+                telegram_utils.send_message(
+                    chat_id,
+                    "❌ Этот номер не совпадает с указанным на сайте.",
+                )
+        return Response({"ok": True})
+
+    return Response({"ok": True})
+
+
+def _request_contact(chat_id: int) -> None:
+    """Просит пользователя поделиться номером (reply-кнопка)."""
+    token = getattr(settings, "TELEGRAM_BOT_TOKEN", "") or ""
+    if not token:
+        return
+    keyboard = {
+        "keyboard": [[{"text": "📱 Поделиться номером", "request_contact": True}]],
+        "resize_keyboard": True,
+        "one_time_keyboard": True,
+    }
+    try:
+        requests.post(
+            f"{telegram_utils.TELEGRAM_API_BASE}/bot{token}/sendMessage",
+            json={
+                "chat_id": chat_id,
+                "text": "Подтвердите номер телефона, нажав кнопку ниже.",
+                "reply_markup": keyboard,
+            },
+            timeout=15,
+        )
+    except requests.RequestException as exc:
+        logger.error("Не удалось запросить контакт: %s", exc)
+
+
+def _send_welcome(chat_id: int) -> None:
+    telegram_utils.send_message(
+        chat_id,
+        "👋 Добро пожаловать в «Понятную Еду»! Вы будете получать наши новости и акции.",
+    )
 
 
 # ==================== Восстановление пароля ====================
@@ -700,60 +891,47 @@ def broadcast_send(request, broadcast_id):
 
     # Формируем сообщение
     message_text = format_broadcast_message(broadcast)
+    image_url = request.build_absolute_uri(broadcast.image.url) if broadcast.image else None
 
-    # Отправляем через Telegram Bot Service всем пользователям бота
-    url = f"{TELEGRAM_BOT_API_URL}/api/broadcast-to-all"
-    headers = {'Authorization': f'Bearer {TELEGRAM_BOT_API_SECRET}'}
+    # Собираем ВСЕХ, кто взаимодействовал с ботом (нажал /start / писал боту),
+    # независимо от регистрации на сайте, плюс chat_id зарегистрированных.
+    chat_ids = set(
+        TelegramBotUser.objects.filter(is_active=True).values_list("chat_id", flat=True)
+    )
+    chat_ids.update(
+        UserProfile.objects.exclude(telegram_chat_id__isnull=True).values_list(
+            "telegram_chat_id", flat=True
+        )
+    )
 
-    try:
-        payload = {
-            'text': message_text,
-            'parse_mode': 'HTML'
-        }
-        # Если есть изображение, добавляем его URL
-        if broadcast.image:
-            payload['image_url'] = request.build_absolute_uri(broadcast.image.url)
-        
-        response = requests.post(url, json=payload, headers=headers, timeout=120)
-        
-        if response.status_code == 200:
-            data = response.json()
-            sent_count = data.get('sent_count', 0)
-            failed_count = data.get('failed_count', 0)
-            total = data.get('total', 0)
-        else:
-            # Fallback: отправляем только зарегистрированным пользователям
-            profiles = UserProfile.objects.exclude(telegram_chat_id__isnull=True)
-            sent_count = 0
-            failed_count = 0
-            for profile in profiles:
-                result = send_broadcast_message(
-                    profile.telegram_chat_id,
-                    message_text,
-                    broadcast.image.path if broadcast.image else None
-                )
-                if result['success']:
-                    sent_count += 1
-                else:
-                    failed_count += 1
-            total = profiles.count()
-    except Exception as e:
-        logger.error(f"Error broadcasting to all: {e}")
-        # Fallback: отправляем только зарегистрированным пользователям
-        profiles = UserProfile.objects.exclude(telegram_chat_id__isnull=True)
-        sent_count = 0
-        failed_count = 0
-        for profile in profiles:
-            result = send_broadcast_message(
-                profile.telegram_chat_id,
-                message_text,
-                broadcast.image.path if broadcast.image else None
+    sent_count = 0
+    failed_count = 0
+    total = len(chat_ids)
+
+    if chat_ids:
+        # Прямая отправка через Telegram Bot API.
+        result = telegram_utils.broadcast_to_chats(chat_ids, message_text, image_url)
+        sent_count = result["sent_count"]
+        failed_count = result["failed_count"]
+    elif TELEGRAM_BOT_API_URL and TELEGRAM_BOT_API_SECRET:
+        # Фолбэк на внешний бот-сервис, если он настроен и локальных получателей нет.
+        try:
+            payload = {'text': message_text, 'parse_mode': 'HTML'}
+            if image_url:
+                payload['image_url'] = image_url
+            response = requests.post(
+                f"{TELEGRAM_BOT_API_URL}/api/broadcast-to-all",
+                json=payload,
+                headers={'Authorization': f'Bearer {TELEGRAM_BOT_API_SECRET}'},
+                timeout=120,
             )
-            if result['success']:
-                sent_count += 1
-            else:
-                failed_count += 1
-        total = profiles.count()
+            if response.status_code == 200:
+                data = response.json()
+                sent_count = data.get('sent_count', 0)
+                failed_count = data.get('failed_count', 0)
+                total = data.get('total', 0)
+        except Exception as e:
+            logger.error(f"Error broadcasting via bot service: {e}")
 
     # Обновляем статус рассылки
     broadcast.is_sent = True
@@ -792,41 +970,14 @@ def format_broadcast_message(broadcast: Broadcast) -> str:
     return formatted_title
 
 
-def send_broadcast_message(chat_id: int, text: str, image_path: str = None) -> dict:
-    """Отправляет сообщение рассылки через Telegram Bot Service"""
-    url = f"{TELEGRAM_BOT_API_URL}/send-broadcast"
-    headers = {'Authorization': f'Bearer {TELEGRAM_BOT_API_SECRET}'}
-
-    try:
-        if image_path:
-            # Отправка фото с подписью
-            with open(image_path, 'rb') as photo:
-                files = {'photo': photo}
-                data = {'chat_id': chat_id, 'caption': text, 'parse_mode': 'HTML'}
-                response = requests.post(url, headers=headers, data=data, files=files, timeout=30)
-        else:
-            # Отправка только текста
-            payload = {
-                'chat_id': chat_id,
-                'text': text,
-                'parse_mode': 'HTML'
-            }
-            response = requests.post(url, json=payload, headers=headers, timeout=30)
-
-        return {'success': response.status_code == 200}
-    except Exception as e:
-        logger.error(f"Error sending broadcast: {e}")
-        return {'success': False, 'error': str(e)}
-
-
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def sync_chat_id(request):
-    """Синхронизирует chat_id от бота с Django (вызывается ботом)"""
-    # Проверяем API ключ
+    """Синхронизирует chat_id от внешнего бота с Django (вызывается ботом)."""
+    # Проверяем API ключ. Если ключ не настроен — эндпоинт отключён.
+    expected_key = getattr(settings, 'BOT_API_KEY', '') or ''
     api_key = request.headers.get('X-API-Key', '')
-    expected_key = getattr(settings, 'BOT_API_KEY', 'your-django-api-key')
-    if api_key != expected_key:
+    if not expected_key or not secrets.compare_digest(api_key, expected_key):
         return Response({'error': 'Unauthorized'}, status=status.HTTP_401_UNAUTHORIZED)
 
     phone = request.data.get('phone', '').strip()

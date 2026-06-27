@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Send, Image, Bold, Italic, Underline, Strikethrough, Code, Eye, Loader2, CheckCircle, AlertCircle, Trash2 } from 'lucide-react';
+import { Send, Image, Eye, Loader2, CheckCircle, AlertCircle, Trash2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiService } from '../services/api';
 

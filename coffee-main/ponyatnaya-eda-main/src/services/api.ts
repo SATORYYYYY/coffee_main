@@ -320,6 +320,17 @@ function mapOrder(o: Omit<OrderRecord, 'id'> & { id: string | number }): OrderRe
   };
 }
 
+export interface ReviewRecord {
+  id: number;
+  author: string;
+  rating: number;
+  text: string;
+  avatar_url: string | null;
+  is_published: boolean;
+  created_at: string;
+  date: string;
+}
+
 export interface DishOfTheDay {
   id: string;
   product: Product;
@@ -429,6 +440,31 @@ export const apiService = {
   updateProfile: async (firstName: string): Promise<AuthUser> => {
     const { data } = await api.patch<DjangoUser>('/auth/profile/', { first_name: firstName });
     return mapUser(data);
+  },
+
+  updateProfilePhone: async (phone: string): Promise<AuthUser> => {
+    const { data } = await api.patch<DjangoUser>('/auth/profile/', { phone });
+    return mapUser(data);
+  },
+
+  changePassword: async (oldPassword: string, newPassword: string): Promise<void> => {
+    try {
+      await api.post('/auth/change-password/', {
+        old_password: oldPassword,
+        new_password: newPassword,
+      });
+    } catch (e) {
+      throw new Error(formatApiError(e));
+    }
+  },
+
+  verifyEmail: async (uid: string, token: string): Promise<{ already_verified: boolean }> => {
+    try {
+      const { data } = await api.post<{ already_verified: boolean }>('/auth/verify-email/', { uid, token });
+      return data;
+    } catch (e) {
+      throw new Error(formatApiError(e));
+    }
   },
 
   logout: async (): Promise<void> => {
@@ -827,6 +863,48 @@ export const apiService = {
     } catch (e) {
       throw new Error(formatApiError(e));
     }
+  },
+
+  // ==================== Отзывы ====================
+
+  /** Список опубликованных отзывов. fiveStarOnly=true — только 5★. */
+  getReviews: async (fiveStarOnly = false): Promise<ReviewRecord[]> => {
+    const { data } = await api.get<ReviewRecord[] | { results: ReviewRecord[] }>('/reviews/', {
+      params: fiveStarOnly ? { five_star: 1 } : {},
+    });
+    return Array.isArray(data) ? data : data.results ?? [];
+  },
+
+  /** Отправка отзыва посетителем (уходит на модерацию). */
+  createReview: async (payload: { author: string; rating: number; text: string }): Promise<ReviewRecord> => {
+    try {
+      const { data } = await api.post<ReviewRecord>('/reviews/', payload);
+      return data;
+    } catch (e) {
+      throw new Error(formatApiError(e));
+    }
+  },
+
+  /** Все отзывы (включая неопубликованные) — для админа. */
+  adminGetReviews: async (): Promise<ReviewRecord[]> => {
+    const { data } = await api.get<ReviewRecord[] | { results: ReviewRecord[] }>('/reviews/');
+    return Array.isArray(data) ? data : data.results ?? [];
+  },
+
+  /** Публикация/снятие отзыва админом. */
+  adminUpdateReview: async (id: number, payload: Partial<{ is_published: boolean; rating: number; text: string; author: string }>): Promise<ReviewRecord> => {
+    const { data } = await api.patch<ReviewRecord>(`/reviews/${id}/`, payload);
+    return data;
+  },
+
+  /** Создание отзыва админом (публикуется сразу). */
+  adminCreateReview: async (payload: { author: string; rating: number; text: string; is_published?: boolean }): Promise<ReviewRecord> => {
+    const { data } = await api.post<ReviewRecord>('/reviews/', payload);
+    return data;
+  },
+
+  adminDeleteReview: async (id: number): Promise<void> => {
+    await api.delete(`/reviews/${id}/`);
   },
 
   // ==================== Заказы на месте и активность ====================

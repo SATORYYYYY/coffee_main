@@ -24,6 +24,39 @@ const features = [
   }
 ]
 
+const whyChoose = [
+  {
+    emoji: '🥘',
+    title: 'Домашняя кухня',
+    description:
+      'Каждый день готовим блюда, которые хочется есть снова и снова. Без лишних сложностей — только понятные и любимые вкусы.',
+  },
+  {
+    emoji: '🥬',
+    title: 'Свежие блюда каждый день',
+    description:
+      'Мы готовим небольшими порциями и регулярно обновляем ассортимент, чтобы гости всегда получали свежую еду.',
+  },
+  {
+    emoji: '☕️',
+    title: 'Всё в одном месте',
+    description:
+      'Горячие обеды, ароматный кофе, свежая выпечка, десерты и напитки — всё, что нужно для вкусного перерыва.',
+  },
+  {
+    emoji: '❤️',
+    title: 'Уютная атмосфера',
+    description:
+      '«Понятная еда» — это место, куда можно зайти одному, с семьёй, друзьями или коллегами и просто хорошо провести время.',
+  },
+]
+
+const dailyStats = [
+  { emoji: '🍲', value: '30+', label: 'блюд на линии раздачи' },
+  { emoji: '☕️', value: '10+', label: 'видов напитков' },
+  { emoji: '🥐', value: 'Каждый день', label: 'свежая выпечка' },
+]
+
 export const AboutSection: React.FC = () => {
   return (
     <section id="about" className="py-16 bg-gray-50">
@@ -71,61 +104,40 @@ export const AboutSection: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
           <div>
-            <h3 className="text-2xl font-bold mb-4">Почему выбирают нас?</h3>
-            <div className="space-y-4">
-              <div className="flex items-start space-x-4">
-                <div className="w-6 h-6 bg-red-600 rounded-full flex-shrink-0 mt-1"></div>
-                <div>
-                  <h4 className="font-semibold">Собственное производство</h4>
-                  <p className="text-gray-600">Все торты готовятся в нашей кондитерской с соблюдением всех стандартов качества</p>
+            <h3 className="text-2xl font-bold mb-6">Почему выбирают «Понятную Еду»?</h3>
+            <div className="space-y-6">
+              {whyChoose.map((item, index) => (
+                <div key={index} className="flex items-start space-x-4">
+                  <div className="text-3xl flex-shrink-0 leading-none">{item.emoji}</div>
+                  <div>
+                    <h4 className="font-semibold mb-1">{item.title}</h4>
+                    <p className="text-gray-600">{item.description}</p>
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-start space-x-4">
-                <div className="w-6 h-6 bg-red-600 rounded-full flex-shrink-0 mt-1"></div>
-                <div>
-                  <h4 className="font-semibold">Индивидуальный подход</h4>
-                  <p className="text-gray-600">Можем изготовить торт по вашему дизайну и учесть все пожелания</p>
-                </div>
-              </div>
-              <div className="flex items-start space-x-4">
-                <div className="w-6 h-6 bg-red-600 rounded-full flex-shrink-0 mt-1"></div>
-                <div>
-                  <h4 className="font-semibold">Доступные цены</h4>
-                  <p className="text-gray-600">Качественные торты по разумным ценам для любого бюджета</p>
-                </div>
-              </div>
-              <div className="flex items-start space-x-4">
-                <div className="w-6 h-6 bg-red-600 rounded-full flex-shrink-0 mt-1"></div>
-                <div>
-                  <h4 className="font-semibold">Гарантия свежести</h4>
-                  <p className="text-gray-600">Все изделия готовятся в день доставки для максимальной свежести</p>
-                </div>
-              </div>
+              ))}
             </div>
           </div>
 
           <div className="relative bg-gray-50 rounded-2xl p-4">
             <img
-              src="https://images.pexels.com/photos/1638280/pexels-photo-1638280.jpeg?auto=compress&cs=tinysrgb&w=600"
-              alt="Наша кондитерская"
+              src="https://images.pexels.com/photos/1267320/pexels-photo-1267320.jpeg?auto=compress&cs=tinysrgb&w=600"
+              alt="Понятная Еда"
               className="rounded-xl shadow-lg w-full border-2 border-amber-300"
             />
           </div>
         </div>
 
-        {/* Stats */}
-        <div className="mt-16 grid grid-cols-1 md:grid-cols-3 gap-8 text-center">
-          <div className="bg-white rounded-lg p-8 shadow-md">
-            <div className="text-4xl font-bold text-red-600 mb-2">500+</div>
-            <div className="text-gray-600">Довольных клиентов</div>
-          </div>
-          <div className="bg-white rounded-lg p-8 shadow-md">
-            <div className="text-4xl font-bold text-red-600 mb-2">1000+</div>
-            <div className="text-gray-600">Тортов изготовлено</div>
-          </div>
-          <div className="bg-white rounded-lg p-8 shadow-md">
-            <div className="text-4xl font-bold text-red-600 mb-2">5</div>
-            <div className="text-gray-600">Лет опыта</div>
+        {/* Ежедневно */}
+        <div className="mt-16">
+          <h3 className="text-2xl font-bold text-center mb-8">Ежедневно</h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 text-center">
+            {dailyStats.map((stat, index) => (
+              <div key={index} className="bg-white rounded-lg p-8 shadow-md">
+                <div className="text-4xl mb-3">{stat.emoji}</div>
+                <div className="text-3xl font-bold text-red-600 mb-2">{stat.value}</div>
+                <div className="text-gray-600">{stat.label}</div>
+              </div>
+            ))}
           </div>
         </div>
 

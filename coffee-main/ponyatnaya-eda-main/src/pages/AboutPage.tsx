@@ -1,25 +1,9 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Heart, Award, Clock, Truck, Users, Coffee, Shield } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import YandexReviews from '../components/YandexReviews';
 
 const AboutPage: React.FC = () => {
-  const stats = [
-    { value: '500+', label: 'Довольных клиентов', icon: Users },
-    { value: '1000+', label: 'Тортов изготовлено', icon: Award },
-    { value: '5', label: 'Лет опыта', icon: Clock },
-    { value: '100%', label: 'Натуральные продукты', icon: Heart },
-  ];
-
-  const team = [
-    { name: 'Анна Иванова', role: 'Шеф-кондитер', image: 'https://images.pexels.com/photos/3962341/pexels-photo-3962341.jpeg?auto=compress&cs=tinysrgb&w=400&h=400&fit=crop' },
-    { name: 'Мария Петрова', role: 'Дизайнер тортов', image: 'https://images.pexels.com/photos/3764646/pexels-photo-3764646.jpeg?auto=compress&cs=tinysrgb&w=400&h=400&fit=crop' },
-    { name: 'Елена Смирнова', role: 'Технолог', image: 'https://images.pexels.com/photos/4064701/pexels-photo-4064701.jpeg?auto=compress&cs=tinysrgb&w=400&h=400&fit=crop' },
-    { name: 'Дмитрий Козлов', role: 'Руководитель доставки', image: 'https://images.pexels.com/photos/3778210/pexels-photo-3778210.jpeg?auto=compress&cs=tinysrgb&w=400&h=400&fit=crop' },
-  ];
-
-
-
   const containerVariants = {
     hidden: { opacity: 0 },
     visible: {
@@ -51,14 +35,14 @@ const AboutPage: React.FC = () => {
             className="max-w-3xl mx-auto text-center"
           >
             <h1 className="text-4xl md:text-5xl font-bold mb-6">О нас</h1>
-            <p className="text-xl md:text-2xl mb-8">
-              Мы создаём вкусные моменты с 2019 года
+            <p className="text-xl md:text-2xl">
+              Когда вкусно — всё понятно.
             </p>
           </motion.div>
         </div>
       </section>
 
-      {/* Наша история */}
+      {/* Наша философия */}
       <section className="py-16 bg-white">
         <div className="container mx-auto px-4">
           <motion.div
@@ -69,27 +53,31 @@ const AboutPage: React.FC = () => {
             className="grid md:grid-cols-2 gap-12 items-center"
           >
             <motion.div variants={itemVariants}>
-              <h2 className="text-3xl font-bold text-gray-800 mb-6">Наша история</h2>
+              <h2 className="text-3xl font-bold text-gray-800 mb-6">Наша философия</h2>
               <p className="text-gray-600 text-lg mb-4">
-                Всё началось в 2019 году с маленькой домашней кондитерской, где мы с любовью готовили торты для друзей и семьи. 
-                Нас вдохновляла идея, что настоящий торт может быть не только вкусным, но и полезным, 
-                приготовленным из натуральных ингредиентов без искусственных добавок.
+                «Понятная Еда» — это современное кафе домашней кухни, где всё сделано просто и честно.
               </p>
               <p className="text-gray-600 text-lg mb-4">
-                Сегодня мы — команда профессионалов, которая ежедневно радует жителей Ульяновска 
-                свежими десертами. Мы выросли, но наши принципы остались неизменными: качество, 
-                натуральность и любовь к своему делу.
+                Мы верим, что вкусная еда не должна быть сложной в приготовлении или недоступной.
+                Каждый день мы готовим блюда, знакомые каждому с детства: горячие супы, домашние
+                гарниры, свежие салаты, ароматную выпечку и хороший кофе.
               </p>
-              <p className="text-gray-600 text-lg">
-                Мы гордимся тем, что наши торты становятся частью самых важных событий в жизни наших клиентов — 
-                свадеб, дней рождений, юбилеев. Каждый торт мы создаём как произведение искусства, 
-                вкладывая душу и мастерство.
+              <p className="text-gray-600 text-lg mb-4">
+                Мы создаём место, куда можно прийти всей семьёй, быстро пообедать с коллегами,
+                встретиться с друзьями или просто сделать небольшой перерыв в течение рабочего дня.
+              </p>
+              <p className="text-gray-600 text-lg mb-4">
+                Для нас главное — качество продуктов, свежесть блюд, уютная атмосфера и искреннее
+                отношение к каждому гостю.
+              </p>
+              <p className="text-gray-800 text-lg font-semibold">
+                Потому что когда вкусно — всё понятно.
               </p>
             </motion.div>
             <motion.div variants={itemVariants} className="relative">
               <img
-                src="https://images.pexels.com/photos/1638280/pexels-photo-1638280.jpeg?auto=compress&cs=tinysrgb&w=800"
-                alt="Наша кондитерская"
+                src="https://images.pexels.com/photos/1267320/pexels-photo-1267320.jpeg?auto=compress&cs=tinysrgb&w=800"
+                alt="Понятная Еда"
                 className="rounded-lg shadow-xl w-full"
               />
               <div className="absolute inset-0 bg-gradient-to-tr from-red-600/20 to-transparent rounded-lg" />
@@ -98,34 +86,34 @@ const AboutPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Статистика */}
+      {/* Время работы */}
       <section className="py-16 bg-gray-50">
         <div className="container mx-auto px-4">
           <motion.div
-            variants={containerVariants}
-            initial="hidden"
-            whileInView="visible"
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8"
+            className="max-w-2xl mx-auto text-center"
           >
-            {stats.map((stat, idx) => (
-              <motion.div
-                key={idx}
-                variants={itemVariants}
-                className="text-center bg-white rounded-lg p-8 shadow-md"
-              >
-                <div className="w-16 h-16 bg-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <stat.icon size={32} className="text-white" />
-                </div>
-                <div className="text-4xl font-bold text-red-600 mb-2">{stat.value}</div>
-                <div className="text-gray-600">{stat.label}</div>
-              </motion.div>
-            ))}
+            <div className="w-16 h-16 bg-red-600 rounded-full flex items-center justify-center mx-auto mb-6">
+              <Clock size={32} className="text-white" />
+            </div>
+            <h2 className="text-3xl font-bold text-gray-800 mb-8">Время работы</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div className="bg-white rounded-lg p-6 shadow-md">
+                <div className="text-gray-500 mb-1">Будние дни</div>
+                <div className="text-2xl font-bold text-red-600">с 8 до 21</div>
+              </div>
+              <div className="bg-white rounded-lg p-6 shadow-md">
+                <div className="text-gray-500 mb-1">Выходные</div>
+                <div className="text-2xl font-bold text-red-600">с 10 до 21</div>
+              </div>
+            </div>
           </motion.div>
         </div>
       </section>
 
-      {/* Наша команда */}
+      {/* Отзывы */}
       <section className="py-16 bg-white">
         <div className="container mx-auto px-4">
           <motion.div
@@ -134,89 +122,7 @@ const AboutPage: React.FC = () => {
             viewport={{ once: true }}
             className="text-center mb-12"
           >
-            <h2 className="text-3xl font-bold text-gray-800 mb-4">Наша команда</h2>
-            <p className="text-gray-600 max-w-2xl mx-auto">
-              Профессионалы, которые ежедневно творят для вас волшебство
-            </p>
-          </motion.div>
-          <motion.div
-            variants={containerVariants}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8"
-          >
-            {team.map((member, idx) => (
-              <motion.div
-                key={idx}
-                variants={itemVariants}
-                className="text-center"
-              >
-                <div className="w-40 h-40 mx-auto rounded-full overflow-hidden mb-4 shadow-lg">
-                  <img
-                    src={member.image}
-                    alt={member.name}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <h3 className="text-xl font-semibold text-gray-800">{member.name}</h3>
-                <p className="text-red-600">{member.role}</p>
-              </motion.div>
-            ))}
-          </motion.div>
-        </div>
-      </section>
-
-      {/* Наши ценности */}
-      <section className="py-16 bg-gray-50">
-        <div className="container mx-auto px-4">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            className="text-center mb-12"
-          >
-            <h2 className="text-3xl font-bold text-gray-800 mb-4">Наши ценности</h2>
-            <p className="text-gray-600 max-w-2xl mx-auto">
-              То, что делает нас особенными
-            </p>
-          </motion.div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-            {[
-              { icon: Heart, title: 'Натуральность', desc: 'Только свежие и качественные продукты' },
-              { icon: Award, title: 'Качество', desc: 'Строгий контроль на всех этапах' },
-              { icon: Clock, title: 'Пунктуальность', desc: 'Доставка точно в срок' },
-              { icon: Truck, title: 'Забота', desc: 'Индивидуальный подход к каждому клиенту' },
-            ].map((value, idx) => (
-              <motion.div
-                key={idx}
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: idx * 0.1 }}
-                className="bg-white rounded-lg p-6 text-center shadow-md"
-              >
-                <div className="w-16 h-16 bg-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <value.icon size={32} className="text-white" />
-                </div>
-                <h3 className="text-xl font-semibold text-gray-800 mb-2">{value.title}</h3>
-                <p className="text-gray-600">{value.desc}</p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Отзывы Яндекс */}
-      <section className="py-16 bg-white">
-        <div className="container mx-auto px-4">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            className="text-center mb-12"
-          >
-            <h2 className="text-3xl font-bold text-gray-800 mb-4">Что говорят наши клиенты</h2>
+            <h2 className="text-3xl font-bold text-gray-800 mb-4">Что говорят наши гости</h2>
           </motion.div>
           <motion.div
             initial={{ opacity: 0, y: 30 }}
@@ -236,15 +142,15 @@ const AboutPage: React.FC = () => {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
           >
-            <h2 className="text-3xl font-bold mb-4">Хотите стать частью нашей истории?</h2>
+            <h2 className="text-3xl font-bold mb-4">Заходите в «Понятную Еду»</h2>
             <p className="text-xl mb-8 max-w-2xl mx-auto">
-              Закажите торт уже сегодня и убедитесь в качестве сами!
+              Загляните в меню и выберите то, что хочется именно сегодня.
             </p>
             <a
               href="/catalog"
               className="inline-block bg-white text-red-600 px-8 py-4 rounded-lg font-semibold text-lg hover:bg-gray-100 transition-colors"
             >
-              Перейти в каталог
+              Перейти в меню
             </a>
           </motion.div>
         </div>

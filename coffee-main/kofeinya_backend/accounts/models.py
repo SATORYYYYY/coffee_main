@@ -62,6 +62,58 @@ def _ensure_profile(sender, instance, created, **kwargs):
         UserProfile.objects.create(user=instance)
 
 
+class TelegramBotUser(models.Model):
+    """Любой пользователь, который взаимодействовал с ботом (нажал /start, написал
+    сообщение и т.п.). Хранится независимо от регистрации на сайте, чтобы рассылка
+    доходила до всех, кто хотя бы открыл бота."""
+
+    chat_id = models.BigIntegerField(unique=True, db_index=True, verbose_name="Chat ID")
+    username = models.CharField(max_length=255, blank=True, default="", verbose_name="Username")
+    first_name = models.CharField(max_length=255, blank=True, default="", verbose_name="Имя")
+    last_name = models.CharField(max_length=255, blank=True, default="", verbose_name="Фамилия")
+    is_active = models.BooleanField(default=True, verbose_name="Активен", db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Первое взаимодействие")
+    last_interaction_at = models.DateTimeField(auto_now=True, verbose_name="Последнее взаимодействие")
+
+    class Meta:
+        verbose_name = "Пользователь бота"
+        verbose_name_plural = "Пользователи бота"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.first_name or self.username or self.chat_id} ({self.chat_id})"
+
+
+class PendingTelegramRegistration(models.Model):
+    """Незавершённая регистрация/привязка через Telegram.
+
+    Пользователь вводит телефон на сайте → создаётся запись с токеном →
+    он открывает бота по диплинку (?start=<token>) и делится контактом →
+    бот (через webhook) подтверждает совпадение телефона и помечает completed.
+    """
+
+    STATUS_PENDING = "pending"
+    STATUS_COMPLETED = "completed"
+    STATUS_EXPIRED = "expired"
+
+    token = models.CharField(max_length=64, unique=True, db_index=True)
+    phone = models.CharField(max_length=32)
+    chat_id = models.BigIntegerField(null=True, blank=True)
+    first_name = models.CharField(max_length=255, blank=True, default="")
+    status = models.CharField(max_length=16, default=STATUS_PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+
+    class Meta:
+        verbose_name = "Регистрация через Telegram"
+        verbose_name_plural = "Регистрации через Telegram"
+        ordering = ["-created_at"]
+
+    def is_expired(self) -> bool:
+        from django.utils import timezone
+        return timezone.now() > self.expires_at
+
+
 class Broadcast(models.Model):
     """Модель для хранения рассылок в Telegram"""
 

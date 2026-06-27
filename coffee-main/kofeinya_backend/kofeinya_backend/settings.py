@@ -69,15 +69,32 @@ FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://127.0.0.1:5173").rstrip("/
 # DaData: токен для автоподстановки адреса.
 DADATA_TOKEN = os.environ.get("DADATA_TOKEN", "")
 
-# Telegram Bot Token для Login Widget
-TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "8610099496:AAHfZIdVbiRF1exnrMq5N88YxD4T0Tkrefw")
+# Telegram Bot Token (Login Widget + прямые рассылки/webhook).
+# ВНИМАНИЕ: токен — это секрет. Задавайте его только через переменную окружения,
+# в коде дефолта быть не должно.
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 
-# Telegram Bot Service (микросервис на Render.com)
-TELEGRAM_BOT_SERVICE_URL = os.environ.get("TELEGRAM_BOT_SERVICE_URL", "https://tg-bot-server-zdz8.onrender.com")
-TELEGRAM_BOT_API_SECRET = os.environ.get("TELEGRAM_BOT_API_SECRET", "857b87ad2fa64d64b846d85d67e88fa0")
+# Username бота без @ (нужен для диплинков t.me/<username>?start=...).
+TELEGRAM_BOT_USERNAME = os.environ.get("TELEGRAM_BOT_USERNAME", "")
 
-# API ключ для связи бота с Django
-BOT_API_KEY = os.environ.get("BOT_API_KEY", "django-bot-api-key-12345")
+# Секрет для проверки входящих webhook-запросов от Telegram
+# (заголовок X-Telegram-Bot-Api-Secret-Token).
+TELEGRAM_WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "")
+
+# Внешний бот-сервис (опционально). Если не задан — рассылки идут напрямую
+# через Telegram Bot API по сохранённым chat_id.
+TELEGRAM_BOT_SERVICE_URL = os.environ.get("TELEGRAM_BOT_SERVICE_URL", "")
+TELEGRAM_BOT_API_SECRET = os.environ.get("TELEGRAM_BOT_API_SECRET", "")
+
+# API ключ для связи внешнего бота с Django (если используется).
+BOT_API_KEY = os.environ.get("BOT_API_KEY", "")
+
+if IS_PRODUCTION and not TELEGRAM_BOT_TOKEN:
+    import warnings
+    warnings.warn(
+        "TELEGRAM_BOT_TOKEN не задан: вход через Telegram и рассылки работать не будут.",
+        RuntimeWarning,
+    )
 
 # Почта: в разработке письма выводятся в консоль (см. runserver).
 EMAIL_BACKEND = os.environ.get(

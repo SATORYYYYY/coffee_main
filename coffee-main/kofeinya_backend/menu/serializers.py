@@ -4,7 +4,7 @@ from django.db import transaction
 from rest_framework import serializers
 from PIL import Image, UnidentifiedImageError
 
-from .models import Category, DishOfTheDay, Order, OrderItem, Product, Promotion, Subcategory
+from .models import Category, DishOfTheDay, Order, OrderItem, Product, Promotion, Review, Subcategory
 
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5MB
@@ -233,8 +233,8 @@ class OrderCreateSerializer(serializers.Serializer):
     order_type = serializers.ChoiceField(choices=Order.OrderType.choices, default=Order.OrderType.DELIVERY)
     delivery_address = serializers.CharField(required=False, allow_blank=True, default="")
     delivery_fee = serializers.DecimalField(max_digits=10, decimal_places=2, default=0)
-    customer_name = serializers.CharField(max_length=255)
-    customer_phone = serializers.CharField(max_length=32)
+    customer_name = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    customer_phone = serializers.CharField(max_length=32, required=False, allow_blank=True, default="")
     customer_email = serializers.EmailField(required=False, allow_blank=True, default="")
     notes = serializers.CharField(required=False, allow_blank=True, default="")
     payment_method = serializers.ChoiceField(choices=Order.PaymentMethod.choices, default=Order.PaymentMethod.CASH)
@@ -247,17 +247,39 @@ class OrderCreateSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs):
+        request = self.context.get("request")
+        is_staff = bool(request and request.user.is_authenticated and request.user.is_staff)
+
         order_type = attrs.get("order_type", Order.OrderType.DELIVERY)
         delivery_address = (attrs.get("delivery_address") or "").strip()
-        payment_method = attrs.get("payment_method")
+        customer_name = (attrs.get("customer_name") or "").strip()
+        customer_phone = (attrs.get("customer_phone") or "").strip()
         discount_percent = attrs.get("discount_percent", Decimal("0"))
 
-        if order_type == Order.OrderType.DELIVERY and not delivery_address:
-            raise serializers.ValidationError({"delivery_address": "Укажите адрес доставки."})
+        # Заказ «в заведении» может создавать только сотрудник.
+        if order_type == Order.OrderType.IN_HOUSE and not is_staff:
+            raise serializers.ValidationError(
+                {"order_type": "Заказ в заведении может оформить только сотрудник."}
+            )
+
+        if order_type == Order.OrderType.DELIVERY:
+            if not delivery_address:
+                raise serializers.ValidationError({"delivery_address": "Укажите адрес доставки."})
+            if not customer_name:
+                raise serializers.ValidationError({"customer_name": "Укажите имя."})
+            if not customer_phone:
+                raise serializers.ValidationError({"customer_phone": "Укажите телефон."})
 
         if order_type == Order.OrderType.IN_HOUSE:
             attrs["delivery_address"] = "В заведении"
             attrs["delivery_fee"] = Decimal("0")
+            attrs["customer_name"] = customer_name or "Гость"
+            attrs["customer_phone"] = customer_phone or "—"
+
+        # Скидку может назначать только сотрудник.
+        if discount_percent and not is_staff:
+            attrs["discount_percent"] = Decimal("0")
+            discount_percent = Decimal("0")
 
         if discount_percent < Decimal("0") or discount_percent > Decimal("100"):
             raise serializers.ValidationError({"discount_percent": "Скидка должна быть от 0 до 100%."})
@@ -339,6 +361,60 @@ class OrderStatusUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = ("status",)
+
+
+class ReviewSerializer(serializers.ModelSerializer):
+    avatar_url = serializers.SerializerMethodField()
+    date = serializers.DateTimeField(source="created_at", read_only=True)
+
+    class Meta:
+        model = Review
+        fields = (
+            "id",
+            "author",
+            "rating",
+            "text",
+            "avatar",
+            "avatar_url",
+            "is_published",
+            "created_at",
+            "date",
+        )
+        read_only_fields = ("created_at", "avatar_url", "date")
+        extra_kwargs = {
+            "avatar": {"write_only": True, "required": False},
+            # Публикация управляется только сотрудником (см. вьюсет).
+            "is_published": {"required": False},
+        }
+
+    def get_avatar_url(self, obj):
+        if obj.avatar:
+            request = self.context.get("request")
+            url = obj.avatar.url
+            return request.build_absolute_uri(url) if request else url
+        return None
+
+    def validate_avatar(self, value):
+        return _validate_image_upload(value)
+
+    def validate_rating(self, value):
+        if value < 1 or value > 5:
+            raise serializers.ValidationError("Оценка должна быть от 1 до 5.")
+        return value
+
+    def validate_text(self, value):
+        value = (value or "").strip()
+        if len(value) < 3:
+            raise serializers.ValidationError("Слишком короткий отзыв.")
+        if len(value) > 2000:
+            raise serializers.ValidationError("Отзыв слишком длинный (макс. 2000 символов).")
+        return value
+
+    def validate_author(self, value):
+        value = (value or "").strip()
+        if not value:
+            raise serializers.ValidationError("Укажите имя.")
+        return value
 
 
 class DishOfTheDaySerializer(serializers.ModelSerializer):

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Calendar, ChefHat, Clock, Sparkles, Truck, User, Phone, MessageSquare, Heart } from 'lucide-react';
+import { Calendar, ChefHat, Sparkles, Truck, User, Phone, MessageSquare, Heart } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
 
 const CustomOrderPage: React.FC = () => {

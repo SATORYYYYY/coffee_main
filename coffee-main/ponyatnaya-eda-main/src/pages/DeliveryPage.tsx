@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Truck, Clock, CreditCard, MapPin, Package, Phone, CheckCircle } from 'lucide-react';
+import { Clock, CreditCard, MapPin, Package, Phone, CheckCircle } from 'lucide-react';
 
 const DeliveryPage: React.FC = () => {
   const deliveryZones = [

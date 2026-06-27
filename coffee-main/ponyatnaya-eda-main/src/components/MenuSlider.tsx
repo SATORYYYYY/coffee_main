@@ -23,7 +23,7 @@ const categoryIcons: Record<string, string> = {
   'Напитки': '☕️',
 };
 
-export const MenuSlider: React.FCC<MenuSliderProps> = ({ categories }) => {
+export const MenuSlider: React.FC<MenuSliderProps> = ({ categories }) => {
   const navigate = useNavigate();
 
   const handleCategoryClick = (categoryId: string) => {

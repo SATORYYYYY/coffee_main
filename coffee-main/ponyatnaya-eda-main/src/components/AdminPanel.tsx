@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { X, Package, ShoppingBag, Settings, RefreshCw, Percent, Sparkles, Send } from 'lucide-react';
+import { X, Package, ShoppingBag, Settings, RefreshCw, Percent, Sparkles, Send, PlusCircle, Star } from 'lucide-react';
 import { AdminDishOfTheDay } from './AdminDishOfTheDay';
 import { BroadcastTab } from './BroadcastTab';
+import { OnSiteOrderTab } from './OnSiteOrderTab';
+import { AdminReviewsTab } from './AdminReviewsTab';
 import { apiService, type OrderRecord } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -633,11 +635,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose }) => {
             <nav className="p-4 space-y-2">
               {[
                 { id: 'orders', icon: ShoppingBag, label: 'Текущие заказы' },
+                { id: 'onsite', icon: PlusCircle, label: 'Новый заказ' },
                 { id: 'history', icon: ShoppingBag, label: 'История заказов' },
                 { id: 'products', icon: Package, label: 'Товары' },
                 { id: 'categories', icon: Settings, label: 'Категории' },
                 { id: 'promotions', icon: Percent, label: 'Акции' },
                 { id: 'dishofday', icon: Sparkles, label: 'Блюдо дня' },
+                { id: 'reviews', icon: Star, label: 'Отзывы' },
                 { id: 'broadcast', icon: Send, label: 'Рассылка' },
               ].map((tab) => (
                 <button
@@ -1567,6 +1571,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose }) => {
 
             {activeTab === 'dishofday' && (
               <AdminDishOfTheDay />
+            )}
+
+            {activeTab === 'onsite' && (
+              <OnSiteOrderTab
+                products={products}
+                categories={categories}
+                onCreated={() => {
+                  setActiveTab('orders');
+                  void loadOrders();
+                }}
+              />
+            )}
+
+            {activeTab === 'reviews' && (
+              <AdminReviewsTab />
             )}
 
             {activeTab === 'broadcast' && (

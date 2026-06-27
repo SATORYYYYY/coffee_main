@@ -9,6 +9,8 @@ urlpatterns = [
     path("auth/logout/", views.logout_view, name="logout"),
     path("auth/me/", views.me, name="me"),
     path("auth/profile/", views.update_profile, name="update_profile"),
+    path("auth/change-password/", views.change_password, name="change_password"),
+    path("auth/verify-email/", views.verify_email, name="verify_email"),
 
     # Telegram регистрация
     path("auth/telegram/initiate-registration/", views.telegram_initiate_registration, name="telegram_initiate_registration"),
@@ -30,4 +32,7 @@ urlpatterns = [
     # Синхронизация chat_id (для бота)
     path("accounts/sync-chat-id/", views.sync_chat_id, name="sync_chat_id"),
     path("accounts/chat-ids/", views.get_all_chat_ids, name="get_all_chat_ids"),
+
+    # Webhook Telegram (приём апдейтов: /start, контакты, любые сообщения)
+    path("telegram/webhook/<str:secret>/", views.telegram_webhook, name="telegram_webhook"),
 ]

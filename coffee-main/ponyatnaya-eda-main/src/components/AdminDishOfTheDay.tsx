@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, Calendar, Clock, Save, Trash2, Plus } from 'lucide-react';
+import { Sparkles, Calendar, Clock, Save, Trash2 } from 'lucide-react';
 import { apiService, type Product } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
 
@@ -247,13 +247,13 @@ export const AdminDishOfTheDay: React.FC = () => {
                   <span className="text-red-600 font-bold text-xl">
                     {salePrice || selectedProduct.price} ₽
                   </span>
-                  {oldPrice && parseFloat(oldPrice) > parseFloat(salePrice || selectedProduct.price) && (
+                  {oldPrice && parseFloat(oldPrice) > parseFloat(salePrice || String(selectedProduct.price)) && (
                     <>
                       <span className="text-gray-400 line-through">
                         {oldPrice} ₽
                       </span>
                       <span className="bg-red-100 text-red-600 px-2 py-1 rounded text-sm">
-                        -{Math.round(((parseFloat(oldPrice) - parseFloat(salePrice || selectedProduct.price)) / parseFloat(oldPrice)) * 100)}%
+                        -{Math.round(((parseFloat(oldPrice) - parseFloat(salePrice || String(selectedProduct.price))) / parseFloat(oldPrice)) * 100)}%
                       </span>
                     </>
                   )}
