@@ -17,6 +17,17 @@ import dj_database_url
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Локальная разработка: подхватываем переменные из kofeinya_backend/.env,
+# чтобы проект запускался «из коробки» после `cp .env.example .env`.
+# В продакшене (Render и т.п.) переменные задаются платформой напрямую,
+# а .env-файла нет — load_dotenv в этом случае просто ничего не делает.
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(BASE_DIR / ".env")
+except ImportError:
+    pass
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 

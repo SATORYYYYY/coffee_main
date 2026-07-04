@@ -61,6 +61,12 @@ venv\Scripts\activate  # Windows
 # Установить зависимости
 pip install -r requirements.txt
 
+# Создать .env из шаблона (загружается автоматически через python-dotenv)
+cp .env.example .env
+# Отредактировать .env: для регистрации через Telegram обязателен
+# TELEGRAM_BOT_USERNAME (username бота без @) и TELEGRAM_BOT_TOKEN.
+# Без них TG-регистрация вернёт 503; вход/регистрация по телефону работают.
+
 # Применить миграции
 python manage.py migrate
 
@@ -156,11 +162,25 @@ DJANGO_CSRF_TRUSTED_ORIGINS=https://your-backend.com
 FRONTEND_URL=https://your-frontend.com
 DATABASE_URL=postgresql://...
 
+# Telegram (регистрация через Telegram, рассылки, webhook)
+TELEGRAM_BOT_TOKEN=123456789:AA-...      # токен бота от @BotFather (секрет)
+TELEGRAM_BOT_USERNAME=your_bot_username  # username бота без @ (ОБЯЗАТЕЛЕН для TG-регистрации)
+TELEGRAM_WEBHOOK_SECRET=long-random-string
+# Опционально (внешний бот-сервис; пусто = напрямую через Bot API)
+TELEGRAM_BOT_SERVICE_URL=
+TELEGRAM_BOT_API_SECRET=
+
 # Администратор (создается автоматически при деплое)
 DJANGO_ADMIN_EMAIL=admin@example.com
 DJANGO_ADMIN_PASSWORD=your-secure-password
 DJANGO_ADMIN_NAME=Admin
 ```
+
+> ⚠️ Регистрация через Telegram требует `TELEGRAM_BOT_USERNAME` (и `TELEGRAM_BOT_TOKEN`).
+> Если `TELEGRAM_BOT_USERNAME` не задан, эндпоинт `auth/telegram/initiate-registration/`
+> вернёт `503` с кодом `telegram_not_configured`, а на сайте появится понятное
+> сообщение с предложением зарегистрироваться по номеру телефона. Полный список
+> переменных — в [`kofeinya_backend/.env.example`](kofeinya_backend/.env.example).
 
 ### Frontend (.env)
 

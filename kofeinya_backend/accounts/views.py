@@ -313,6 +313,27 @@ def telegram_initiate_registration(request):
             status=status.HTTP_400_BAD_REQUEST
         )
 
+    # Проверяем конфигурацию до создания записи, чтобы не плодить «висящие»
+    # регистрации, когда бот не настроен.
+    bot_username = (getattr(settings, "TELEGRAM_BOT_USERNAME", "") or "").strip()
+    if not bot_username:
+        logger.error(
+            "TELEGRAM_BOT_USERNAME не задан в окружении — не могу сформировать "
+            "диплинк для регистрации через Telegram. Задайте переменную окружения "
+            "TELEGRAM_BOT_USERNAME (username бота без @), см. .env.example."
+        )
+        return Response(
+            {
+                "detail": (
+                    "Регистрация через Telegram временно недоступна: на сервере "
+                    "не настроен Telegram-бот. Обратитесь к администратору или "
+                    "зарегистрируйтесь по номеру телефона и паролю."
+                ),
+                "code": "telegram_not_configured",
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE
+        )
+
     token = secrets.token_urlsafe(24)
     PendingTelegramRegistration.objects.create(
         token=token,
@@ -322,12 +343,6 @@ def telegram_initiate_registration(request):
     )
 
     link = _bot_deeplink(token)
-    if not link:
-        logger.error("TELEGRAM_BOT_USERNAME не задан — не могу сформировать диплинк")
-        return Response(
-            {"detail": "Регистрация через Telegram временно недоступна."},
-            status=status.HTTP_503_SERVICE_UNAVAILABLE
-        )
 
     return Response({
         'telegram_link': link,

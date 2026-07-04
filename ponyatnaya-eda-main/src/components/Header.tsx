@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingCart, User, Phone, Menu, X } from 'lucide-react';
+import { ShoppingCart, User, Phone, Menu, X, Clock } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCart } from '../contexts/CartContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -63,13 +63,25 @@ export const Header: React.FC<HeaderProps> = ({ onAdminClick }) => {
               <Link to="/custom-order" className="text-gray-700 hover:text-red-600 transition-colors">На заказ</Link>
             </nav>
 
-            <div className="hidden lg:flex items-center space-x-4 text-sm">
-              <div className="flex items-center space-x-1">
+            <div className="hidden lg:flex items-center space-x-5 text-sm">
+              <a
+                href="tel:+78421234567"
+                className="flex items-center space-x-1.5 text-gray-700 hover:text-red-600 transition-colors"
+              >
                 <Phone size={16} className="text-red-600" />
-                <span className="font-medium">+7 (842) 123-45-67</span>
+                <span className="font-medium whitespace-nowrap">+7 (842) 123-45-67</span>
+              </a>
+              <div className="flex items-center space-x-2">
+                <Clock size={16} className="text-red-600 flex-shrink-0" />
+                <div className="flex flex-col leading-tight">
+                  <span className="text-gray-600 whitespace-nowrap">
+                    <span className="text-gray-400">Будни:</span> 8:00–21:00
+                  </span>
+                  <span className="text-gray-600 whitespace-nowrap">
+                    <span className="text-gray-400">Выходные:</span> 10:00–21:00
+                  </span>
+                </div>
               </div>
-              <span className="text-gray-500">В будние с 8:00 - 21:00</span>
-              <span className="text-gray-500">В выходные с 10:00 - 21:00</span>
             </div>
 
             <div className="flex items-center space-x-4">
@@ -171,12 +183,25 @@ export const Header: React.FC<HeaderProps> = ({ onAdminClick }) => {
                     <Link to="/account" onClick={() => setMobileMenuOpen(false)}>Настройки аккаунта</Link>
                   )}
                 </nav>
-                <div className="mt-4 pt-4 border-t border-gray-200">
-                  <div className="flex items-center space-x-2 text-sm">
-                    <Phone size={16} className="text-red-600" />
+                <div className="mt-4 pt-4 border-t border-gray-200 space-y-3">
+                  <a
+                    href="tel:+78421234567"
+                    className="flex items-center space-x-2 text-sm text-gray-700 hover:text-red-600 transition-colors"
+                  >
+                    <Phone size={16} className="text-red-600 flex-shrink-0" />
                     <span className="font-medium">+7 (842) 123-45-67</span>
+                  </a>
+                  <div className="flex items-start space-x-2 text-sm">
+                    <Clock size={16} className="text-red-600 flex-shrink-0 mt-0.5" />
+                    <div className="flex flex-col leading-tight">
+                      <span className="text-gray-600">
+                        <span className="text-gray-400">Будни:</span> 8:00–21:00
+                      </span>
+                      <span className="text-gray-600">
+                        <span className="text-gray-400">Выходные:</span> 10:00–21:00
+                      </span>
+                    </div>
                   </div>
-                  <span className="text-gray-500 text-sm">Работаем 9:00 - 22:00</span>
                 </div>
               </motion.div>
             )}
