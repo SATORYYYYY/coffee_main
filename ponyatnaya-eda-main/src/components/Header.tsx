@@ -68,7 +68,8 @@ export const Header: React.FC<HeaderProps> = ({ onAdminClick }) => {
                 <Phone size={16} className="text-red-600" />
                 <span className="font-medium">+7 (842) 123-45-67</span>
               </div>
-              <span className="text-gray-500">Работаем 9:00 - 22:00</span>
+              <span className="text-gray-500">В будние с 8:00 - 21:00</span>
+              <span className="text-gray-500">В выходные с 10:00 - 21:00</span>
             </div>
 
             <div className="flex items-center space-x-4">

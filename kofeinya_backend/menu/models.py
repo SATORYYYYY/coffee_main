@@ -177,6 +177,35 @@ class Product(models.Model):
         super().save(*args, **kwargs)
 
 
+class DeliveryZone(models.Model):
+    """Зона доставки – настройка цен и минимальной суммы заказа.
+
+    Управляется через админку. Фронтенд получает список через /api/delivery-zones/.
+    """
+    name = models.CharField(max_length=255, verbose_name="Название зоны")
+    slug = models.SlugField(max_length=255, unique=True, db_index=True, blank=True)
+    price = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Стоимость доставки")
+    min_order_amount = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0,
+        verbose_name="Мин. сумма заказа",
+    )
+    is_active = models.BooleanField(default=True, verbose_name="Активна")
+    display_order = models.PositiveIntegerField(default=0, verbose_name="Порядок отображения")
+
+    class Meta:
+        ordering = ["display_order", "name"]
+        verbose_name = "Зона доставки"
+        verbose_name_plural = "Зоны доставки"
+
+    def __str__(self) -> str:
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = _unique_slug(DeliveryZone, self.name, self.pk)
+        super().save(*args, **kwargs)
+
+
 class Order(models.Model):
     class OrderType(models.TextChoices):
         DELIVERY = "delivery", "Доставка"
@@ -238,6 +267,13 @@ class Order(models.Model):
         decimal_places=2,
         default=0,
         verbose_name="Доставка",
+    )
+    delivery_zone = models.ForeignKey(
+        DeliveryZone,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name="Зона доставки",
     )
     customer_name = models.CharField(max_length=255, verbose_name="Имя", default="", blank=True)
     customer_phone = models.CharField(max_length=32, verbose_name="Телефон", default="", blank=True)

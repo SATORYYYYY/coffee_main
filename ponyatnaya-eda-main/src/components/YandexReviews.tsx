@@ -77,7 +77,7 @@ const Reviews: React.FC = () => {
     <div className="max-w-2xl mx-auto">
       <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
         <span className="text-gray-600 text-sm">
-          {visibleReviews.length} {fiveStarOnly ? 'отзывов с 5★' : 'отзывов'}
+          {visibleReviews.length} {fiveStarOnly ? 'отзывов' : 'отзывов'}
         </span>
         <div className="flex items-center gap-3">
           <button
@@ -90,7 +90,7 @@ const Reviews: React.FC = () => {
             }`}
           >
             <Star size={14} className={fiveStarOnly ? 'fill-white' : 'fill-yellow-400 text-yellow-400'} />
-            Только 5★
+            Ваши отзывы
           </button>
           <button
             type="button"
@@ -165,7 +165,7 @@ const Reviews: React.FC = () => {
         </div>
       ) : visibleReviews.length === 0 ? (
         <div className="text-center py-8 text-gray-500">
-          <p>{fiveStarOnly ? 'Нет отзывов с оценкой 5★.' : 'Пока нет отзывов. Станьте первым!'}</p>
+          <p>{fiveStarOnly ? 'Пока нет отзывов.' : 'Пока нет отзывов. Станьте первым!'}</p>
         </div>
       ) : (
         <div className="space-y-4 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">

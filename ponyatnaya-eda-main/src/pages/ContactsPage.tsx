@@ -18,7 +18,7 @@ const ContactsPage: React.FC = () => {
     { icon: MapPin, title: 'Адрес', value: 'Ульяновск, улица Железной Дивизии, 7', link: null },
     { icon: Phone, title: 'Телефон', value: '+7 (842) 123-45-67', link: 'tel:+78421234567' },
     { icon: Mail, title: 'Email', value: 'info@ponyatnaya-eda.ru', link: 'mailto:info@ponyatnaya-eda.ru' },
-    { icon: Clock, title: 'Время работы', value: 'Ежедневно с 9:00 до 22:00', link: null },
+    { icon: Clock, title: 'Время работы', value: 'Работаем в будние с 8:00 до 21:00. В выходные с 10:00 до 21:00.', link: null },
   ];
 
   return (
